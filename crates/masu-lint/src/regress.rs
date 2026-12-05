@@ -671,6 +671,116 @@ pub(super) fn known_diffs(tree: &Tree) -> Hits {
     out
 }
 
+// --- scene-records ----------------------------------------------------------------------------
+
+/// where the scene runs' plans and Windows' records live: tests/scenes/<id>/
+const SCENES: &str = "tests/scenes/";
+/// the stages of a scene run, in their order (tests/scenes/scenes.py ORDER)
+const SCENE_STAGES: [&str; 3] = ["boot", "scene", "reload"];
+
+/// the title directory (`tests/scenes/<id>/`) and file name of a path directly inside one
+fn scene_file(p: &Rel) -> Option<(&str, &str)> {
+    let rest = p.as_str().strip_prefix(SCENES)?;
+    let (id, name) = rest.split_once('/')?;
+    (!name.contains('/')).then_some((id, name))
+}
+
+/// what is wrong with a title's record.json (`text`), whose directory holds `has(name)`
+fn record_faults(text: &str, has: impl Fn(&str) -> bool) -> Vec<String> {
+    let Ok(rec) = serde_json::from_str::<serde_json::Value>(text) else { return vec!["record.json is not JSON".to_owned()] };
+    let mut out = Vec::new();
+    if !rec.get("error").is_some_and(serde_json::Value::is_null) {
+        out.push("Windows' record stopped with an error (or says nothing of one): record it again".to_owned());
+    }
+    if !rec.get("saves").and_then(serde_json::Value::as_array).is_some_and(|a| !a.is_empty()) {
+        out.push("the record names no file the game saved in its own copy: its saves were not kept apart".to_owned());
+    }
+    let steps = rec.get("steps").and_then(serde_json::Value::as_array).cloned().unwrap_or_default();
+    let stage_of = |s: &serde_json::Value| s.get("stage").and_then(serde_json::Value::as_str).and_then(|n| SCENE_STAGES.iter().position(|w| *w == n));
+    let mut at = 0usize;
+    let mut seen = [false; 3];
+    for s in &steps {
+        match stage_of(s) {
+            Some(i) if i >= at => {
+                at = i;
+                if let Some(x) = seen.get_mut(i) {
+                    *x = true;
+                }
+            }
+            _ => out.push(format!("a step out of the stages' order ({}): {s}", SCENE_STAGES.join(", "))),
+        }
+        if s.get("wait").is_some() || s.get("do").and_then(serde_json::Value::as_str) == Some("wait") {
+            out.push(format!("a timed wait: {s}"));
+        }
+        if let Some(name) = s.get("arrive").and_then(serde_json::Value::as_str)
+            && !has(&format!("{name}.png"))
+        {
+            out.push(format!("{name}.png, Windows' screen for the arrival, is missing"));
+        }
+    }
+    for (stage, ok) in SCENE_STAGES.iter().zip(seen) {
+        if !ok {
+            out.push(format!("no stage {stage}"));
+        }
+    }
+    let reload = |d: &str| steps.iter().any(|s| s.get("stage").and_then(serde_json::Value::as_str) == Some("reload") && s.get("do").and_then(serde_json::Value::as_str) == Some(d));
+    if !(reload("quit") && reload("start")) {
+        out.push("stage reload does not quit the game and start it again".to_owned());
+    }
+    out
+}
+
+/// Each title of tests/scenes: a plan that waits for screens, not seconds, with Windows' whole
+/// record beside it (2026-12-05: a run that ends at "it started" says nothing of how far the game
+/// plays).
+pub(super) fn scene_records(tree: &Tree) -> Hits {
+    let mut out = Hits::new();
+    let mut ids: BTreeSet<&str> = BTreeSet::new();
+    for p in tree.paths() {
+        if let Some((id, "plan.txt" | "record.json")) = scene_file(p) {
+            ids.insert(id);
+        }
+    }
+    for id in ids {
+        let plan = Rel(format!("{SCENES}{id}/plan.txt"));
+        let record = Rel(format!("{SCENES}{id}/record.json"));
+        if !tree.has(&plan) {
+            out.push((record.clone(), 1, "a record without the plan it was made from".to_owned()));
+            continue;
+        }
+        for (n, l) in tree.text(&plan).lines().enumerate() {
+            if l.split('#').next().unwrap_or_default().split_whitespace().next() == Some("wait") {
+                out.push((plan.clone(), n.saturating_add(1), "a timed wait: the plan goes on when the game has got to a screen (`arrive NAME`), never after a number of seconds".to_owned()));
+            }
+        }
+        if !tree.has(&record) {
+            out.push((plan.clone(), 1, "no Windows record for this plan: tests/scenes/winscene.py record on a real Windows PC".to_owned()));
+            continue;
+        }
+        let has = |name: &str| tree.has(&Rel(format!("{SCENES}{id}/{name}")));
+        out.extend(record_faults(&tree.text(&record), has).into_iter().map(|w| (record.clone(), 1, w)));
+    }
+    out
+}
+
+// --- dev-bucket-with-store --------------------------------------------------------------------
+
+/// `--dev-bucket` given a folder inside a JIT folder (`jit`), which runs remove while the store
+/// they served stays
+pub(super) fn dev_bucket_with_store(tree: &Tree) -> Hits {
+    let mut out = Hits::new();
+    for p in tree.paths().iter().filter(|p| p.as_str().starts_with("tests/") && fetches(p)) {
+        for (k, l) in tree.text(p).lines().enumerate() {
+            if let Some(at) = l.find("--dev-bucket")
+                && l.get(at..).is_some_and(|rest| rest.to_ascii_lowercase().contains("jit"))
+            {
+                out.push((p.clone(), k.saturating_add(1), "the stand-in bucket inside the JIT folder: it goes with the store (STORE.bucket), its key opens the store's chunks".to_owned()));
+            }
+        }
+    }
+    out
+}
+
 // --- load-every-level -------------------------------------------------------------------------
 
 /// where `ld` by level reads every level's view: (file, what it must hold, why)

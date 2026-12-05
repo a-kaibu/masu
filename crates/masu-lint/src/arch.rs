@@ -101,10 +101,12 @@ pub enum Rule {
     GdiLockOrder,
     NotDone,
     WaitDeadline,
+    SceneRecords,
+    DevBucketWithStore,
 }
 
 impl Rule {
-    pub const ALL: [Rule; 84] = [
+    pub const ALL: [Rule; 86] = [
         Rule::BuildOutput,
         Rule::HresultCopy,
         Rule::KomeCopy,
@@ -189,6 +191,8 @@ impl Rule {
         Rule::GdiLockOrder,
         Rule::NotDone,
         Rule::WaitDeadline,
+        Rule::SceneRecords,
+        Rule::DevBucketWithStore,
     ];
 
     /// the name a site list and a message use
@@ -278,6 +282,8 @@ impl Rule {
             Rule::GdiLockOrder => "gdi-lock-order",
             Rule::NotDone => "not-done",
             Rule::WaitDeadline => "wait-deadline",
+            Rule::SceneRecords => "scene-records",
+            Rule::DevBucketWithStore => "dev-bucket-with-store",
         }
     }
 
@@ -361,6 +367,8 @@ impl Rule {
             Rule::RunPlan => "a test run that ran nothing, or less than it meant to, fails (review 6852be1f: compare.py passed with Windows' answers and an empty sake directory, winetest/run.py passed when the selected test program was missing): run.sh and run-browser.mjs write <out>/.plan/<runner> before running, compare.py fails on no plan, an empty plan, a planned probe without a result and a missing --require-plan, run.py plans every test before sharding and fails on a missing program or an expected test no longer listed, and --suite rostests runs on sake only what Windows passes (tests/rostests/windows-<arch>.tsv, required, every planned test measured; Windows runs them in conformance.yml) (rebuild::RUN_PLAN / RUN_PLAN_NOT)",
             Rule::GdiLockOrder => "GDI takes its locks in one order, the GDI table, user32, a window surface, never back: a draw op's closure (gdi::draw / draw_src) finds no window, locks no surface and reads no source DC itself, draw_src hands it the source copied before the destination's surface is locked (review 6852be1f: a blit from a window DC found its target with the destination surface held while SetWindowPos resized a surface under user32's lock, and two blits between two windows locked their surfaces in opposite orders) (rebuild::gdi_lock_order)",
             Rule::WaitDeadline => "A timed wait a save state cuts ends in the restored copy when it would have in the whole run: Sleep and the object waits take their end from snap::wait_end, the state keeps it (snap::Deadline, the program's clock) with the call the copy makes again (review 6852be1f section 7: a wait called again waited its whole time again) (rebuild::WAIT_DEADLINE / _NOT; tests/snap.sh snapwait)",
+            Rule::SceneRecords => "A compatibility run judges each scene the player gets to against what real Windows showed there, never a number of seconds after the start (2026-12-05, 「起動した」で終わらせない): every tests/scenes/<id>/plan.txt waits with `arrive`, never `wait`, and has Windows' record.json beside it; the record is whole (no error), has the stages boot, scene and reload in that order, quits and starts the game again within reload, names the files the game saved in its own copy, and each arrival has its NAME.png (regress::scene_records; tests/scenes/scenes.py)",
+            Rule::DevBucketWithStore => "`masu serve --dev-bucket` keeps its key in the bucket's folder and the store's chunks were put there under it: a bucket in the run's JIT folder, removed after each run, left a store kept for the next run (KEEP_STORES, scene runs) with a new key, and every chunk failed \"authentication failed\" with the game never reading a file (2026-12-05): the bucket lives and goes with its store (regress::dev_bucket_with_store)",
             Rule::NotDone => "An export sake knows but does not implement answers its declared result's failure, from the Win32 metadata (crates/sake/src/returns.txt, written by tools/win32md: HRESULT E_NOTIMPL, NTSTATUS STATUS_NOT_IMPLEMENTED, WIN32_ERROR and SetLastError functions ERROR_CALL_NOT_IMPLEMENTED), typed as api::NotDone (review 6852be1f: 0 for all of them, S_OK / ERROR_SUCCESS / STATUS_SUCCESS with the outputs never written) (rebuild::NOT_DONE / _NOT)",
             Rule::Lifetimes => "A DLL lives only once its DllMain answered TRUE, a process as long as one of the program's threads runs (review 6852be1f: LoadLibrary answered a DLL whose DllMain said FALSE, and the process ended with its first thread whatever else ran): pe::init_dlls answers Err(InitFailed), load_library a LoadFailure::Init (ERROR_DLL_INIT_FAILED) after unloading what it loaded, exit_thread asks crate::lives whether it was the last (rebuild::LIFETIMES / _NOT)",
             Rule::IoResult => "A file read or write answers what happened, typed: the bytes moved, or files::IoFail (NoAccess for a buffer that is not guest memory, Read/Write for the host) and ReadAt::Eof apart from a failure; CreateFile's sharing check and its entry are one ShareEntry::take under one lock (review 6852be1f: WriteFile from a bad buffer wrote nothing and answered TRUE with the count, a read error was the end of the file, two exclusive opens racing both got in) (rebuild::IO_RESULT / _NOT)",
@@ -457,6 +465,8 @@ impl Rule {
             Rule::GdiLockOrder => rebuild::gdi_lock_order(tree),
             Rule::NotDone => rebuild::not_done(tree),
             Rule::WaitDeadline => rebuild::wait_deadline(tree),
+            Rule::SceneRecords => regress::scene_records(tree),
+            Rule::DevBucketWithStore => regress::dev_bucket_with_store(tree),
         };
         hits.into_iter().map(|(file, line, what)| Finding { rule: self, file, line, what }).collect()
     }

@@ -205,6 +205,27 @@ jobs:
           export PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright/index.js"
           [ -f mirror/mirror-trials.json ] && export MIRROR=$PWD/mirror/mirror-trials.json
           RTP="$RUNNER_TEMP/rtp" tests/corpus/ci.sh "$RUNNER_TEMP/dist" "$RUNNER_TEMP/fonts" results
+      # (tests/scenes: each title with a Windows record played scene by scene, each stage judged
+      # by itself against Windows' screens: boot, the first scene, a save loaded after a restart.
+      # Once, on the first shard: the titles are few. A title below its tests/scenes/expect.tsv
+      # stage fails it)
+      - name: Scenes
+        if: matrix.shard == 0 && inputs.only == ''
+        run: |
+          export PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright/index.js"
+          [ -f mirror/mirror-trials.json ] && export MIRROR=$PWD/mirror/mirror-trials.json
+          python3 tests/scenes/run.py "$RUNNER_TEMP/dist" "$RUNNER_TEMP/fonts" scenes
+      - uses: actions/upload-artifact@v7.0.2
+        if: always() && matrix.shard == 0 && inputs.only == ''
+        with:
+          name: scenes
+          path: |
+            scenes/**/*.json
+            scenes/**/*.log
+            scenes/**/*.txt
+            scenes/**/*.png
+          retention-days: 14
+          if-no-files-found: ignore
       # results.json (look.json: sake's screens against Windows', tests/corpus/golden), logs, and
       # the two shots compared with Windows' (title, steps: trial games, as the golden answers)
       - uses: actions/upload-artifact@v7.0.2

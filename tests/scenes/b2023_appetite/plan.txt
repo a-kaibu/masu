@@ -1,0 +1,32 @@
+# 洗脳航路 体験版 (appetite, KiriKiri, 1280x720): tests/scenes/scenes.py
+stage boot
+start
+# (the appetite logo holds still for 3 s before the title)
+arrive title still=5
+stage scene
+click 1140 307
+arrive notice
+click 640 600
+arrive notice-2
+click 640 600
+# (the bridge fades in, then the first line is typed)
+arrive scene still=3
+stage reload
+# (クイックセーブ(Q) on the window's menu bar; its box "クイックセーブしました。" waits for a click)
+key Alt+q
+arrive saved
+click 640 300
+arrive saved-closed
+# (システム(S) -> ゲームを終了(X): the game's own "終了しますか？", YES)
+key Alt+s
+key x
+arrive quit-ask
+click 558 337
+quit
+start
+arrive title-again still=5
+# (QUICK LOAD: "クイックロードしますか？", YES)
+click 1067 372
+arrive load-ask
+click 558 337
+arrive reload still=3

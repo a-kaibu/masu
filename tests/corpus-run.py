@@ -132,8 +132,11 @@ while True:
         os.makedirs(jit, exist_ok=True)
         srv = subprocess.Popen([f'{BIN}/masu', 'serve', '--foreground', '--web', WEB, '--store', f'{STORES}/{tid}',
                                 '--jit', jit, '--listen', f'127.0.0.1:{PORT}', '--no-prerun',
-                                # (the game's chunks from a stand-in bucket: the server gives none)
-                                '--dev-bucket', f'{jit}/bucket',
+                                # (the game's chunks from a stand-in bucket: the server gives none.
+                                # It lives and goes with the store: its key opens the chunks the
+                                # store put there, and a store kept for another run (KEEP_STORES)
+                                # with a new bucket had every chunk fail "authentication failed")
+                                '--dev-bucket', f'{STORES}/{tid}.bucket',
                                 # (web games' origin; the default, PORT + 1, is the next lane's PORT)
                                 '--game-listen', f'127.0.0.1:{PORT + 1000}'],
                                stdout=open(f'{od}/server.log', 'w'), stderr=subprocess.STDOUT)
@@ -182,3 +185,4 @@ while True:
     # KEEP_STORES=1: keep every store (benchmark passes run the same titles again)
     if os.environ.get('KEEP_STORES') != '1' and (not keep or ok or shutil.disk_usage(STORES).free < int(os.environ.get('KEEP_MIN_GB', '8')) << 30):
         shutil.rmtree(f'{STORES}/{tid}', ignore_errors=True)
+        shutil.rmtree(f'{STORES}/{tid}.bucket', ignore_errors=True)

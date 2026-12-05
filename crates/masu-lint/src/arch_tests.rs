@@ -750,6 +750,37 @@ fn fixture(r: Rule) -> Fixture {
             ],
             mutate: ("crates/sake/src/snap.rs", |t| Some(t.replace("RESUMED_END.set(Deadline::of_word(r[3]));", "RESUMED_END.set(None);"))),
         },
+        Rule::SceneRecords => Fixture {
+            bad: &[
+                // (a timed wait; a record missing a picture, without reload's quit and with an error)
+                ("tests/scenes/t/plan.txt", "stage boot\nstart\nwait 3 # seconds\narrive title\n"),
+                ("tests/scenes/t/record.json", r#"{"error": "no still screen", "saves": [], "steps": [{"stage": "boot", "do": "start"}, {"stage": "boot", "arrive": "title"}, {"stage": "scene", "do": "wait", "seconds": 3}, {"stage": "boot", "arrive": "late"}]}"#),
+                ("tests/scenes/t/title.png", ""),
+                // (a plan never recorded on Windows, a record without its plan)
+                ("tests/scenes/u/plan.txt", "stage boot\nstart\narrive title\n"),
+                ("tests/scenes/v/record.json", "{}"),
+            ],
+            good: &[
+                ("tests/scenes/t/plan.txt", "stage boot\nstart\narrive title # wait for it\n"),
+                (
+                    "tests/scenes/t/record.json",
+                    r#"{"error": null, "saves": ["savedata/q.sav"], "steps": [{"stage": "boot", "do": "start"}, {"stage": "boot", "arrive": "title"}, {"stage": "scene", "do": "click", "at": [1, 2]}, {"stage": "scene", "arrive": "scene"}, {"stage": "reload", "do": "key", "key": "z"}, {"stage": "reload", "do": "quit"}, {"stage": "reload", "do": "start"}, {"stage": "reload", "arrive": "reload"}]}"#,
+                ),
+                ("tests/scenes/t/title.png", ""),
+                ("tests/scenes/t/scene.png", ""),
+                ("tests/scenes/t/reload.png", ""),
+                ("tests/scenes/scenes.py", "# not a title's file\n"),
+            ],
+            mutate: ("tests/scenes/b2023_appetite/plan.txt", |t| Some(format!("{t}wait 3\n"))),
+        },
+        Rule::DevBucketWithStore => Fixture {
+            bad: &[("tests/corpus-run.py", "srv = subprocess.Popen([BIN, 'serve', '--jit', jit, '--dev-bucket', f'{jit}/bucket'])\n")],
+            good: &[
+                ("tests/corpus-run.py", "srv = subprocess.Popen([BIN, 'serve', '--jit', jit, '--dev-bucket', f'{STORES}/{tid}.bucket'])\n"),
+                ("tests/x-browser.mjs", "spawn(bin, [\"--jit\", join(work, \"jit\"), \"--dev-bucket\", join(work, \"bucket\")]);\n"),
+            ],
+            mutate: ("tests/corpus-run.py", |t| Some(t.replace("'--dev-bucket', f'{STORES}/{tid}.bucket',", "'--dev-bucket', f'{jit}/bucket',"))),
+        },
         Rule::NotDone => Fixture {
             bad: &[
                 ("crates/sake/src/api.rs", "pub fn unimplemented_result(name: &str) -> u32 {\n    0\n}\nfn unimplemented_call(c: &mut Ctx) -> u32 {\n    let r = unimplemented_result(&n);\n    r\n}\n"),

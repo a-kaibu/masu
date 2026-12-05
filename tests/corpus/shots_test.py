@@ -85,18 +85,15 @@ class Png(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('node'), 'no node')
     def test_reads_what_corpus_mjs_writes(self):
-        # corpus.mjs's png() (BGRA in, RGB out), lifted from the file so the test follows it
-        src = open(f'{HERE}/../corpus.mjs', encoding='utf-8').read()
-        a = src.index('const CRC =')
-        b = src.index('// a web game')
+        # png.mjs's png() (BGRA in, RGB out: corpus.mjs's and scenes.mjs's shots)
         r = random.Random(4)
         w, h = 37, 11
         bgra = bytes(r.randrange(256) for _ in range(w * h * 4))
         with tempfile.TemporaryDirectory() as d:
             open(f'{d}/in.bin', 'wb').write(bgra)
             open(f'{d}/t.mjs', 'w').write('import { readFileSync, writeFileSync } from "node:fs";\n'
-                                          'import { deflateSync } from "node:zlib";\n' + src[a:b] +
-                                          f'\nwriteFileSync("{d}/o.png", png({w}, {h}, readFileSync("{d}/in.bin")));\n')
+                                          f'import {{ png }} from {json.dumps(os.path.join(HERE, "png.mjs"))};\n'
+                                          f'writeFileSync("{d}/o.png", png({w}, {h}, readFileSync("{d}/in.bin")));\n')
             subprocess.run(['node', f'{d}/t.mjs'], check=True)
             got = shots.read(f'{d}/o.png')
         want = bytearray()
@@ -306,6 +303,51 @@ class Sig(unittest.TestCase):
             self.assertEqual(a, want, (w, h))
             self.assertEqual(b, want, (w, h))
             self.assertTrue(same)
+
+
+class CompareMjs(unittest.TestCase):
+    """tests/corpus/compare.mjs (the page's runs: tests/scenes.mjs) and tests/corpus/png.mjs
+    against shots.compare and shots.decode (differential, seeded random pictures: the same
+    verdict, the same numbers; a halved golden against a full shot, sizes that differ, noise,
+    other screens), and png.mjs reading what shots.encode writes"""
+
+    @unittest.skipUnless(shutil.which('node'), 'no node')
+    def test_the_same_as_shots_py(self):
+        r = random.Random(44)
+        cases = []
+        for k in range(36):
+            w, h = r.choice([(64, 48), (160, 120), (320, 240), (544, 416), (400, 302)])
+            a = rand_pic(r, w, h, smooth=True)
+            if k % 4 == 0: b = rand_pic(r, w, h, smooth=True)
+            elif k % 4 == 1: b = (w, h, bytes(max(0, min(255, v + r.randrange(-30, 31))) for v in a[2]))
+            elif k % 4 == 2: b = _double(a)
+            else: b = rand_pic(r, w, h + h // 3, smooth=True)
+            cases.append((a, b))
+        with tempfile.TemporaryDirectory() as d:
+            for i, (a, b) in enumerate(cases):
+                shots.write(f'{d}/{i}a.png', *a)
+                shots.write(f'{d}/{i}b.png', *b)
+            with open(f'{d}/t.mjs', 'w') as f: f.write(
+                'import { readFileSync } from "node:fs";\n'
+                f'import {{ compare }} from {json.dumps(os.path.join(HERE, "compare.mjs"))};\n'
+                f'import {{ decodePng }} from {json.dumps(os.path.join(HERE, "png.mjs"))};\n'
+                f'const out = [];\nfor (let i = 0; i < {len(cases)}; i++) {{\n'
+                f'  const a = decodePng(readFileSync({json.dumps(d)} + `/${{i}}a.png`)), b = decodePng(readFileSync({json.dumps(d)} + `/${{i}}b.png`));\n'
+                '  out.push([compare(a, b), a.w, a.h, Buffer.from(a.rgb).toString("hex").slice(0, 600)]);\n'
+                '}\nconsole.log(JSON.stringify(out));\n')
+            got = json.loads(subprocess.run(['node', f'{d}/t.mjs'], check=True, capture_output=True, text=True).stdout)
+        verdicts = set()
+        for (a, b), (c, w, h, head) in zip(cases, got):
+            want = shots.compare(a, b)
+            self.assertEqual((w, h, head), (a[0], a[1], a[2].hex()[:600]))
+            self.assertEqual(c['ok'], want['ok'], (want, c))
+            self.assertEqual(c['why'], want['why'], (want, c))
+            for k in ('mean', 'bad'):
+                if want[k] is None: self.assertIsNone(c[k])
+                else: self.assertAlmostEqual(c[k], want[k], places=2)
+            verdicts.add(want['ok'])
+        # (both verdicts came up: the cases are not all alike)
+        self.assertEqual(verdicts, {True, False})
 
 
 if __name__ == '__main__':
