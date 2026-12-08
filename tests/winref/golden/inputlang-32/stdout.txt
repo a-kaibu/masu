@@ -1,3 +1,0 @@
-SPI_GETDEFAULTINPUTLANG A: ret 1 same 1
-SPI_GETDEFAULTINPUTLANG W: ret 1 same 1
-GetKeyboardType: type 1 subtype 1 fkeys 12

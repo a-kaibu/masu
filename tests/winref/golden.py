@@ -36,7 +36,12 @@ def kikizake():
 
 def kikizake_golden():
     g = os.path.join(kikizake(), "golden")
-    return {"kikizake_" + n: os.path.join(g, n) for n in sorted(os.listdir(g)) if re.match(r".*-(32|64)$", n)}
+    d = {"kikizake_" + n: os.path.join(g, n) for n in sorted(os.listdir(g)) if re.match(r".*-(32|64)$", n)}
+    # (the probes' answers moved to kikizake with their sources: golden/probes/, by their own names)
+    p = os.path.join(g, "probes")
+    if os.path.isdir(p):
+        d.update({n: os.path.join(p, n) for n in sorted(os.listdir(p)) if re.match(r".*-(32|64)$", n)})
+    return d
 
 
 def sources(probe):
@@ -130,7 +135,7 @@ def import_(src, only):
     for probe in sorted(os.listdir(src)):
         d = os.path.join(src, probe)
         # (.plan: run.sh's list of what it meant to run, not a probe)
-        if not os.path.isdir(d) or probe.startswith(".") or (only and probe not in only) or probe.startswith("kikizake_"):
+        if not os.path.isdir(d) or probe.startswith(".") or (only and probe not in only) or probe.startswith("kikizake_") or probe in kikizake_golden():
             continue
         out = os.path.join(GOLDEN, probe)
         if flaky(d, out, probe):
@@ -181,9 +186,10 @@ def stale(exe_dir):
         probes = sorted(f[:-4] for f in os.listdir(exe_dir) if f.endswith(".exe"))
     else:
         probes = sorted(os.listdir(GOLDEN))
+    overlay = kikizake_golden()
     for p in probes:
-        # (kikizake's own Windows runs answer its suites)
-        if p.startswith("kikizake_"):
+        # (kikizake's own Windows runs answer its suites, and the probes it now owns)
+        if p.startswith("kikizake_") or p in overlay:
             continue
         f = os.path.join(GOLDEN, p, "src")
         if not os.path.exists(f) or open(f).read().strip() != src_hash(p):

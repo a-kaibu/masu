@@ -14,4 +14,11 @@ if [ "$(git -C "$DIR" rev-parse HEAD 2>/dev/null)" != "$REV" ]; then
   git -C "$DIR" fetch -q --depth 1 https://github.com/komodaru/kikizake "$REV" >&2
   git -C "$DIR" checkout -q --force FETCH_HEAD
 fi
+# (the probes' sources compile where build.sh has always looked for them: they are
+# kikizake's now, materialized here; golden/probes/.gitattributes keeps them LF there)
+mkdir -p "$HERE/probes"
+for f in "$DIR/probes/src/"*; do
+  b=$(basename "$f")
+  cp -f "$f" "$HERE/probes/$b"
+done
 echo "$DIR"

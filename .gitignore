@@ -19,3 +19,4 @@ __pycache__/
 # sake's fonts the release makes (release.yml: tools/ci/sake-fonts.py fonts)
 /fonts/
 /tools/lint-fixtures/ratchet/Cargo.lock
+/tests/winref/probes/

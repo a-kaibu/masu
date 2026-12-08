@@ -18,6 +18,7 @@ if [ ! -f "$SAKE" ]; then
   . "$ROOT/tools/ci/emsdk.sh"
   OUT=$(dirname "$SAKE") bash "$ROOT/crates/sake/build.sh"
 fi
+"$HERE/kikizake.sh" > /dev/null
 "$HERE/build.sh" "$EXE" > /dev/null
 "$HERE/build-msvc.sh" "$EXE" > /dev/null
 rm -rf "$OUT"
